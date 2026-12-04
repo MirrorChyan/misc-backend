@@ -10,13 +10,13 @@ from pydantic import BaseModel
 
 from src.config import settings
 from src.database import Project, db
+from src.upload_limit import MAX_IMAGE_BYTES, ProjectImageUploadRoute
 
 router = APIRouter()
 
 CacheExpiration = 60  # 秒
 project_cache = None
 
-MAX_IMAGE_BYTES = 2 * 1024 * 1024
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".bmp"}
 
 
@@ -140,7 +140,6 @@ async def reorder_project(req: ReorderRequest):
     return {"ec": 200, "msg": "ok"}
 
 
-@router.post("/project/upload_image")
 def upload_project_image(file: UploadFile, filename: str = Form(...)):
     """按 filename（含后缀）保存不超过 2 MiB 的项目图片。同名上传会替换原图。
 
@@ -182,6 +181,14 @@ def upload_project_image(file: UploadFile, filename: str = Form(...)):
 
     image_url = f"/api/misc/static/project/{quote(filename, safe='')}"
     return {"ec": 200, "data": {"image": image_url}}
+
+
+router.add_api_route(
+    "/project/upload_image",
+    upload_project_image,
+    methods=["POST"],
+    route_class_override=ProjectImageUploadRoute,
+)
 
 
 @router.post("/project/update")
