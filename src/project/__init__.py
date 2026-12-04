@@ -140,7 +140,9 @@ async def reorder_project(req: ReorderRequest):
     return {"ec": 200, "msg": "ok"}
 
 
-def upload_project_image(file: UploadFile, filename: str = Form(...)):
+def upload_project_image(
+    file: UploadFile | None = None, filename: str | None = Form(None)
+):
     """按 filename（含后缀）保存不超过 2 MiB 的项目图片。同名上传会替换原图。
 
     将返回的 data.image 传给 /project/create 或 /project/update。
@@ -148,6 +150,10 @@ def upload_project_image(file: UploadFile, filename: str = Form(...)):
     if not settings.static_app_dir:
         return JSONResponse(
             {"ec": 503, "msg": "static file serving is disabled"}, status_code=503
+        )
+    if file is None or filename is None:
+        return JSONResponse(
+            {"ec": 400, "msg": "file and filename are required"}, status_code=400
         )
 
     content = file.file.read(MAX_IMAGE_BYTES + 1)
@@ -157,6 +163,7 @@ def upload_project_image(file: UploadFile, filename: str = Form(...)):
     path = PureWindowsPath(filename)  # 同时识别 Windows 和 POSIX 路径分隔符。
     if (
         path.name != filename
+        or filename != filename.strip()
         or not filename.isprintable()
         or len(filename.encode("utf-8")) > 255
         or path.suffix.lower() not in IMAGE_EXTENSIONS
