@@ -1,9 +1,9 @@
-from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from time import time
+from urllib.parse import quote
 
-from fastapi import APIRouter, UploadFile
+from fastapi import APIRouter, Form, UploadFile
 from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel
@@ -141,8 +141,11 @@ async def reorder_project(req: ReorderRequest):
 
 
 @router.post("/project/upload_image")
-def upload_project_image(file: UploadFile):
-    """上传不超过 2 MiB 的项目图片，将返回的 data.image 传给 /project/create 或 /project/update。"""
+def upload_project_image(file: UploadFile, filename: str = Form(...)):
+    """按 filename（含后缀）保存不超过 2 MiB 的项目图片。同名上传会替换原图。
+
+    将返回的 data.image 传给 /project/create 或 /project/update。
+    """
     if not settings.static_app_dir:
         return JSONResponse(
             {"ec": 503, "msg": "static file serving is disabled"}, status_code=503
@@ -152,14 +155,20 @@ def upload_project_image(file: UploadFile):
     if len(content) > MAX_IMAGE_BYTES:
         return JSONResponse({"ec": 413, "msg": "image exceeds 2 MiB"}, status_code=413)
 
-    extension = Path(file.filename or "").suffix.lower()
-    if not content or extension not in IMAGE_EXTENSIONS:
+    path = PureWindowsPath(filename)  # 同时识别 Windows 和 POSIX 路径分隔符。
+    if (
+        path.name != filename
+        or not filename.isprintable()
+        or len(filename.encode("utf-8")) > 255
+        or path.suffix.lower() not in IMAGE_EXTENSIONS
+    ):
         return JSONResponse(
-            {"ec": 400, "msg": "expected a non-empty file with an image extension"},
+            {"ec": 400, "msg": "expected an image filename without a path"},
             status_code=400,
         )
+    if not content:
+        return JSONResponse({"ec": 400, "msg": "image file is empty"}, status_code=400)
 
-    filename = f"{sha256(content).hexdigest()}{extension}"
     project_dir = Path(settings.static_app_dir) / "project"
     try:
         project_dir.mkdir(exist_ok=True)
@@ -171,7 +180,8 @@ def upload_project_image(file: UploadFile):
         logger.exception("Failed to store project image")
         return JSONResponse({"ec": 500, "msg": "failed to store image"}, status_code=500)
 
-    return {"ec": 200, "data": {"image": f"/api/misc/static/project/{filename}"}}
+    image_url = f"/api/misc/static/project/{quote(filename, safe='')}"
+    return {"ec": 200, "data": {"image": image_url}}
 
 
 @router.post("/project/update")
