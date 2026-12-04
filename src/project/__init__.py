@@ -1,7 +1,12 @@
-from fastapi import APIRouter, HTTPException
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time
+
+from fastapi import APIRouter, UploadFile
+from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel
-from time import time
 
 from src.config import settings
 from src.database import Project, db
@@ -10,6 +15,9 @@ router = APIRouter()
 
 CacheExpiration = 60  # 秒
 project_cache = None
+
+MAX_IMAGE_BYTES = 1024 * 1024
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".bmp"}
 
 
 class ReorderRequest(BaseModel):
@@ -130,6 +138,40 @@ async def reorder_project(req: ReorderRequest):
     project_cache = None
 
     return {"ec": 200, "msg": "ok"}
+
+
+@router.post("/project/upload_image")
+def upload_project_image(file: UploadFile):
+    """上传不超过 1 MiB 的项目图片，将返回的 data.image 传给 /project/create 或 /project/update。"""
+    if not settings.static_app_dir:
+        return JSONResponse(
+            {"ec": 503, "msg": "static file serving is disabled"}, status_code=503
+        )
+
+    content = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(content) > MAX_IMAGE_BYTES:
+        return JSONResponse({"ec": 413, "msg": "image exceeds 1 MiB"}, status_code=413)
+
+    extension = Path(file.filename or "").suffix.lower()
+    if not content or extension not in IMAGE_EXTENSIONS:
+        return JSONResponse(
+            {"ec": 400, "msg": "expected a non-empty file with an image extension"},
+            status_code=400,
+        )
+
+    filename = f"{sha256(content).hexdigest()}{extension}"
+    project_dir = Path(settings.static_app_dir) / "project"
+    try:
+        project_dir.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=project_dir) as staging_dir:
+            staged = Path(staging_dir) / filename
+            staged.write_bytes(content)
+            staged.replace(project_dir / filename)
+    except OSError:
+        logger.exception("Failed to store project image")
+        return JSONResponse({"ec": 500, "msg": "failed to store image"}, status_code=500)
+
+    return {"ec": 200, "data": {"image": f"/api/misc/static/project/{filename}"}}
 
 
 @router.post("/project/update")
