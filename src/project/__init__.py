@@ -16,7 +16,7 @@ router = APIRouter()
 CacheExpiration = 60  # 秒
 project_cache = None
 
-MAX_IMAGE_BYTES = 1024 * 1024
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".bmp"}
 
 
@@ -142,7 +142,7 @@ async def reorder_project(req: ReorderRequest):
 
 @router.post("/project/upload_image")
 def upload_project_image(file: UploadFile):
-    """上传不超过 1 MiB 的项目图片，将返回的 data.image 传给 /project/create 或 /project/update。"""
+    """上传不超过 2 MiB 的项目图片，将返回的 data.image 传给 /project/create 或 /project/update。"""
     if not settings.static_app_dir:
         return JSONResponse(
             {"ec": 503, "msg": "static file serving is disabled"}, status_code=503
@@ -150,7 +150,7 @@ def upload_project_image(file: UploadFile):
 
     content = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(content) > MAX_IMAGE_BYTES:
-        return JSONResponse({"ec": 413, "msg": "image exceeds 1 MiB"}, status_code=413)
+        return JSONResponse({"ec": 413, "msg": "image exceeds 2 MiB"}, status_code=413)
 
     extension = Path(file.filename or "").suffix.lower()
     if not content or extension not in IMAGE_EXTENSIONS:

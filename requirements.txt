@@ -7,4 +7,4 @@ pymysql
 python-dotenv
 pydantic_settings
 playhouse
-python-multipart
+python-multipart==0.0.32
