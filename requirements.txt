@@ -7,6 +7,7 @@ peewee==4.5.2
 pymysql==1.2.3
 python-dotenv==1.2.4
 pydantic_settings==2.15.0
+python-multipart==0.0.32
 
 # Transitive dependencies in the main Docker image
 aiohappyeyeballs==2.7.1
